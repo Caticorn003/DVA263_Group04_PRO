@@ -1,0 +1,16 @@
+# Same environment and kernel as in INL3: "Python (dva263)". Python 3.13.
+# Exact versions, so that everyone gets the same splits and results.
+#
+# Setup (PowerShell, from the repository root). Skip the first line if the environment already exists.
+#   py -3.13 -m venv "$env:USERPROFILE\venvs\dva263"
+#   & "$env:USERPROFILE\venvs\dva263\Scripts\python.exe" -m pip install -r requirements.txt
+#   & "$env:USERPROFILE\venvs\dva263\Scripts\python.exe" -m ipykernel install --user --name dva263 --display-name "Python (dva263)"
+# Then choose the kernel "Python (dva263)" in the notebooks.
+numpy==2.5.5
+pandas==3.1.2
+scipy==1.18.1
+scikit-learn==1.9.1
+pillow==13.0.0
+matplotlib==3.11.2
+seaborn==0.13.2
+ipykernel==7.4.0
