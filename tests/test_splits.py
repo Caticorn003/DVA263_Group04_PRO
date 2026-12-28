@@ -7,7 +7,7 @@ import pytest
 
 from src.data import ALL_CATEGORIES
 from src.features import load_features
-from src.splits import N_SPLITS, get_eval_indices, make_split
+from src.splits import N_SPLITS, get_dev_indices, get_eval_indices, make_split
 
 MAX_K = 5  # the largest k in the k-shot experiment
 
@@ -24,18 +24,18 @@ def data():
 @pytest.mark.parametrize("split_seed", SPLIT_SEEDS)
 def test_dev_and_eval_share_no_images(data, cat, split_seed):
     X, y = data[cat]
-    eval_idx = get_eval_indices(y, split_seed)
-    assert len(set(eval_idx)) == len(eval_idx), "An image is in eval twice"
-    X_dev, y_dev, X_eval, y_eval = make_split(X, y, split_seed)
-    assert len(y_dev) + len(y_eval) == len(y), "Dev and eval do not add up to all images"
+    dev_idx, eval_idx = get_dev_indices(y, split_seed), get_eval_indices(y, split_seed)
+    assert not set(dev_idx) & set(eval_idx), "An image is in both dev and eval"
+    assert sorted(np.concatenate([dev_idx, eval_idx])) == list(range(len(y))), "Dev and eval are not all images once"
 
 
 @pytest.mark.parametrize("cat", ALL_CATEGORIES)
 @pytest.mark.parametrize("split_seed", SPLIT_SEEDS)
-def test_get_eval_indices_points_at_the_eval_images(data, cat, split_seed):
-    """The error analysis uses get_eval_indices to find the images, so it must match make_split."""
+def test_the_indices_point_at_the_dev_and_eval_images(data, cat, split_seed):
+    """01 uses get_dev_indices and the error analysis get_eval_indices, so both must match make_split."""
     X, y = data[cat]
-    _, _, _, y_eval = make_split(X, y, split_seed)
+    _, y_dev, _, y_eval = make_split(X, y, split_seed)
+    np.testing.assert_array_equal(y[get_dev_indices(y, split_seed)], y_dev)
     np.testing.assert_array_equal(y[get_eval_indices(y, split_seed)], y_eval)
 
 

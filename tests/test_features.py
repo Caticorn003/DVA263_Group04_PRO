@@ -9,9 +9,10 @@ import pandas as pd
 import pytest
 
 from src.data import ALL_CATEGORIES, DATASET_ROOT, IMG_SIZE, load_category_images
-from src.features import FEATURES_FILE, build_feature_names, extract_handcrafted_features, load_features
+from src.features import (FEATURES_FILE, build_feature_names, build_histogram_feature_names, extract_handcrafted_features,
+                          extract_histogram_features, lbp_histogram, load_features)
 
-N_FEATURES = 45
+N_FEATURES = 90
 
 # Number of images per defect type, counted in the MVTecAD folders ("combined" is left out)
 EXPECTED_COUNTS = {
@@ -37,13 +38,13 @@ def fake_images():
 
 # ---------------------------------------------------------------- the feature function
 
-def test_there_are_45_unique_feature_names():
+def test_there_are_90_unique_feature_names():
     names = build_feature_names()
     assert len(names) == N_FEATURES
     assert len(set(names)) == N_FEATURES, "Two features have the same name"
 
 
-def test_one_row_with_45_numbers_per_image(fake_images):
+def test_one_row_with_90_numbers_per_image(fake_images):
     X_images, X_good = fake_images
     F = extract_handcrafted_features(X_images, X_good)
     assert F.shape == (len(X_images), N_FEATURES)
@@ -73,6 +74,57 @@ def test_an_image_equal_to_the_good_mean_has_no_difference(fake_images):
     F = pd.DataFrame(extract_handcrafted_features(mean_image, X_good), columns=build_feature_names())
     diff_columns = [c for c in F.columns if c.startswith(("diff_", "area_ratio_", "grid_"))]
     np.testing.assert_allclose(F[diff_columns].to_numpy(), 0, atol=1e-6)
+
+
+# ---------------------------------------------------------------- the histogram features
+
+def histogram_table(images):
+    return pd.DataFrame(extract_histogram_features(images), columns=build_histogram_feature_names())
+
+
+def test_each_histogram_counts_every_pixel_once(fake_images):
+    """A histogram gives the share of pixels in each bin, so the bins of one histogram add up to 1."""
+    F = histogram_table(fake_images[0])
+    for prefix in ["hist_R_", "hist_G_", "hist_B_", "sobel_hist_", "lbp_"]:
+        columns = [c for c in F.columns if c.startswith(prefix)]
+        np.testing.assert_allclose(F[columns].sum(axis=1), 1, atol=1e-6, err_msg=f"{prefix} does not add up to 1")
+
+
+def test_a_one_colour_image_fills_one_colour_bin_and_has_no_edges():
+    image = np.empty((1, 16, 16, 3), dtype=np.float32)
+    image[..., :] = [0.3, 0.6, 0.9]          # bins of width 1/8: 0.3 -> bin 2, 0.6 -> bin 4, 0.9 -> bin 7
+    F = histogram_table(image).iloc[0]
+    for ch, expected_bin in zip("RGB", [2, 4, 7]):
+        assert F[f"hist_{ch}_{expected_bin}"] == pytest.approx(1), f"channel {ch} is not in the right bin"
+    assert F["sobel_hist_0"] == pytest.approx(1) and F["sobel_mean"] == pytest.approx(0)
+    assert F["lbp_8"] == pytest.approx(1), "in a flat area every neighbour is as bright as the pixel"
+
+
+@pytest.mark.parametrize("patch, expected_code", [
+    ([[1, 1, 1], [1, 0, 1], [1, 1, 1]], 8),        # a dark spot: all 8 neighbours brighter
+    ([[0, 0, 0], [0, 1, 0], [0, 0, 0]], 0),        # a bright spot: no neighbour brighter
+    ([[1, 1, 1], [0, .5, 0], [0, 0, 0]], 3),       # an edge: the 3 neighbours above are brighter
+    ([[1, 0, 1], [0, .5, 0], [1, 0, 1]], 9),       # brighter and darker alternate: not a simple pattern
+])
+def test_lbp_gives_the_right_code(patch, expected_code):
+    """One 3x3 patch has one centre pixel, so all of it must get the expected code."""
+    histogram = lbp_histogram(np.array(patch, dtype=float))
+    assert histogram[expected_code] == pytest.approx(1)
+
+
+def test_the_histogram_columns_hold_the_histogram_features(fake_images):
+    """The names say which column is which (03 groups the columns by name), so the columns
+    called hist_, sobel_ and lbp_ must hold exactly the histogram features."""
+    X_images, X_good = fake_images
+    F = pd.DataFrame(extract_handcrafted_features(X_images, X_good), columns=build_feature_names())
+    np.testing.assert_allclose(F[build_histogram_feature_names()].to_numpy(), extract_histogram_features(X_images))
+
+
+def test_histograms_do_not_depend_on_where_things_are(fake_images):
+    """The reason for these features: turning the image 90 degrees moves every pixel but must not change them."""
+    images = fake_images[0]
+    turned = np.rot90(images, k=1, axes=(1, 2)).copy()
+    np.testing.assert_allclose(extract_histogram_features(turned), extract_histogram_features(images), atol=1e-5)
 
 
 # ---------------------------------------------------------------- the saved features.csv

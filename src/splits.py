@@ -38,6 +38,17 @@ def make_split(X, y, split_seed, use_pca=True):
     return X_dev, y_dev, X_eval, y_eval
 
 
+def get_dev_indices(y, split_seed):
+    """
+    Returns the row numbers of the dev images in the same order as X_dev and y_dev from make_split.
+    Used in 01 to compare feature sets on dev only, without touching the eval images.
+    """
+    dev_indices, _ = train_test_split(
+        np.arange(len(y)), test_size=EVAL_RATIO, stratify=y, random_state=split_seed
+    )
+    return dev_indices
+
+
 def get_eval_indices(y, split_seed):
     """
     Returns the row numbers of the eval images in the same order as X_eval and y_eval
