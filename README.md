@@ -31,7 +31,16 @@ The results are saved in `results/`.
 
 ## Shared code
 - `src/data.py`: loads the images
-- `src/features.py`: loads `features.csv`
+- `src/features.py`: computes the 45 features and loads `features.csv`
 - `src/splits.py`: the dev/eval splits, scaling and PCA
+
+## Tests
+Quick checks that the shared code still works and does not leak data (about 10 seconds). Run from the repository
+root:
+```powershell
+python -m pytest
+```
+They do not replace running the notebooks. One test needs `MVTecAD/` and one needs the results from 03; they are
+skipped if those are missing.
 
 `new.ipynb` is the first draft. It is kept as a reference and does not run.
