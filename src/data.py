@@ -75,8 +75,32 @@ def load_category_images(dataset_root, category, img_size=(128, 128)):
     return X_good, np.array(X_defects), np.array(y_defects), defect_names
 
 
-# TODO: add a function that reads the ground-truth masks
-# (MVTecAD/<category>/ground_truth/<defect>/<nr>_mask.png) and computes the
-# defect area as the share of the image covered by the mask, per defect type.
-# Only for analysing defect size (hypothesis test). NEVER use it as a feature
-# or model input, since that would leak information about the answer.
+def compute_mask_areas(dataset_root, categories):
+    """
+    Share of each defect image that the ground-truth mask marks as defect (0 = nothing, 1 = the whole image).
+    Only for the hypothesis about defect size. NEVER use it as a feature or model input:
+    the mask is drawn from the answer, so it would leak the label.
+    Returns one row per defect image: category, defect, image, area.
+    """
+    records = []
+    for cat in categories:
+        test_dir = os.path.join(dataset_root, cat, "test")
+        defect_names = sorted([
+            d for d in os.listdir(test_dir)
+            if os.path.isdir(os.path.join(test_dir, d)) and d not in ["good", "combined"]
+        ])
+        for defect in defect_names:
+            for image_path in get_image_paths(os.path.join(test_dir, defect)):
+                name = os.path.splitext(os.path.basename(image_path))[0]
+                mask_path = os.path.join(dataset_root, cat, "ground_truth", defect, f"{name}_mask.png")
+                if not os.path.exists(mask_path):
+                    raise FileNotFoundError(f"No mask for {image_path}")
+                mask = Image.open(mask_path)
+                # The mask must belong to this image, so it must have the same size
+                if mask.size != Image.open(image_path).size:
+                    raise ValueError(f"Mask and image have different sizes: {mask_path}")
+                # Full resolution, since resizing would blur the edges of small defects
+                area = np.mean(np.asarray(mask.convert("L")) > 0)
+                records.append({"category": cat, "defect": defect, "image": os.path.basename(image_path),
+                                "area": float(area)})
+    return pd.DataFrame(records)
